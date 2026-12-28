@@ -33,7 +33,7 @@ a{color:#a9dcff;text-decoration:none}a:hover{text-decoration:underline}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style></head>
 <body><canvas id="snow" aria-hidden="true"></canvas><main>
-<h1>GIAHUY AI 🚀</h1><p>Nhập lệnh để bắt đầu.</p>
+<h1>GIAHUY AI 🚀</h1><p>Nhập lệnh hoặc trò chuyện tự nhiên với GIAHUY AI.</p>
 <input id="cmd" placeholder=".giup hoặc .nhac ten bai hoặc .taivideo link">
 <button onclick="send()">Gửi lệnh</button>
 <div id="out">Sẵn sàng.</div>
@@ -121,11 +121,41 @@ async function previewVideo(rawUrl) {
   return { platform, title: data.title || "Không có tiêu đề", author: data.author_name || "Không rõ", thumbnail: data.thumbnail_url || null };
 }
 
+
+async function chatWithAI(message) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) {
+    const text = message.toLowerCase();
+    if (/^(xin chào|chào|hello|hi|hey)\b/.test(text)) {
+      return "Chào bạn! 👋 Mình là GIAHUY AI. Bạn cứ trò chuyện tự nhiên hoặc nhập .giup để xem các lệnh nhé. Để mình trả lời được nhiều câu hỏi thông minh hơn, quản trị viên cần cấu hình GEMINI_API_KEY trên Render.";
+    }
+    if (/bạn là ai|cậu là ai|mày là ai/.test(text)) {
+      return "Mình là GIAHUY AI 🤖. Mình có thể xử lý các lệnh nhạc, tìm video và trò chuyện cơ bản. Muốn trả lời câu hỏi tự nhiên đầy đủ, cần bật kết nối AI trên máy chủ.";
+    }
+    return "Mình đã nhận được tin nhắn của bạn 💬. Hiện chế độ trò chuyện AI chưa được kết nối. Cần thêm GEMINI_API_KEY trong Environment của Render để mình có thể hiểu và trả lời tự nhiên như chatbot AI nhé.";
+  }
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(key);
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: "Bạn là GIAHUY AI, chatbot tiếng Việt thân thiện, hữu ích. Trả lời tự nhiên, rõ ràng, phù hợp với học sinh. Không tự nhận đã thực hiện hành động bên ngoài." }] },
+      contents: [{ role: "user", parts: [{ text: message }] }],
+      generationConfig: { temperature: 0.7, maxOutputTokens: 700 }
+    }),
+    signal: AbortSignal.timeout(20000)
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error?.message || "Dịch vụ AI chưa phản hồi.");
+  return data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim() || "Mình chưa tạo được câu trả lời. Bạn thử hỏi lại nhé.";
+}
+
 app.post("/chat", async (req, res) => {
   const message = String(req.body?.message || "").trim();
   const lower = message.toLowerCase();
   if (lower === ".giup" || lower === ".help" || lower === ".giúp") {
-    return res.json({ reply: "📚 GIAHUY AI\n.giup — Xem danh sách lệnh\n.nhac [ten bai] — Tìm và nghe thử nhạc ngay trên web\n.tacgia [ten nghe si] — Xem danh sách bài hát của nghệ sĩ\n.taivideo [link] — Xem thông tin video TikTok/YouTube" });
+    return res.json({ reply: "📚 GIAHUY AI\n.giup — Xem danh sách lệnh\n.nhac [ten bai] — Tìm nhạc và phát video YouTube trên web\n.tacgia [ten nghe si] — Xem danh sách bài hát của nghệ sĩ\n.taivideo [link] — Xem thông tin video TikTok/YouTube" });
   }
   if (lower.startsWith(".nhac ") || lower.startsWith(".nhạc ")) {
     const song = message.slice(message.indexOf(" ") + 1).trim();
@@ -161,7 +191,7 @@ app.post("/chat", async (req, res) => {
       return res.status(400).json({ reply: "❌ " + error.message });
     }
   }
-  return res.json({ reply: "Mình chưa hiểu lệnh. Nhập .giup để xem hướng dẫn." });
+  return res.json({ reply: "Mình chưa hiểu lệnh. Bạn cứ nhắn tự nhiên nhé, hoặc nhập .giup để xem danh sách lệnh." });
 });
 
 const port = process.env.PORT || 3000;
