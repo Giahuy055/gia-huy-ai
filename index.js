@@ -10,23 +10,46 @@ const page = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GIAHUY AI</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#090909;color:#f4f4f4;font:16px Arial,sans-serif;display:grid;place-items:center;min-height:100vh;padding:20px}
-main{width:min(560px,100%);border:1px solid #a71924;border-radius:18px;padding:22px;background:#141414;box-shadow:0 0 24px #650b1744}
-h1{color:#ff3948;margin-top:0}p{color:#bbb}input{width:100%;padding:14px;border-radius:10px;border:1px solid #555;background:#090909;color:white;margin:8px 0}
-button{padding:13px 18px;border:0;border-radius:10px;background:#e51b32;color:white;font-weight:bold;margin-top:8px;cursor:pointer}
-#out{white-space:pre-wrap;line-height:1.5;margin-top:18px}.small{font-size:13px;color:#999}
-.music{display:flex;gap:14px;align-items:center;margin-top:16px;padding:12px;background:#202020;border:1px solid #333;border-radius:14px}
-.music img{width:104px;height:104px;object-fit:cover;border-radius:10px}.music-info{min-width:0;flex:1}.music-info strong{display:block;margin-bottom:6px}.music-info span{color:#aaa;font-size:13px}
-.player{margin-top:14px}.player audio{width:100%;margin-top:8px}.music button{margin-right:6px}.result{padding:10px 0;border-bottom:1px solid #333}
-a{color:#65d995}
+*{box-sizing:border-box}
+:root{color-scheme:dark}
+body{margin:0;min-height:100vh;padding:24px 14px;display:grid;place-items:center;overflow-x:hidden;background:radial-gradient(ellipse at 18% 12%,#263e654d,transparent 38%),radial-gradient(ellipse at 82% 85%,#7a1d3940,transparent 42%),linear-gradient(145deg,#050912,#101827 52%,#090b14);color:#f5f8ff;font:16px Inter,system-ui,Arial,sans-serif}
+body:before,body:after{content:"";position:fixed;width:340px;height:340px;border-radius:50%;filter:blur(90px);opacity:.22;pointer-events:none;z-index:0}
+body:before{background:#568dff;top:-160px;left:-130px}body:after{background:#e34b85;right:-150px;bottom:-160px}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+main{position:relative;z-index:2;width:min(650px,100%);padding:clamp(20px,5vw,34px);border:1px solid #ffffff30;border-radius:28px;background:linear-gradient(135deg,#ffffff19,#ffffff08);backdrop-filter:blur(24px) saturate(155%);-webkit-backdrop-filter:blur(24px) saturate(155%);box-shadow:0 24px 80px #0008,inset 0 1px #ffffff35;overflow:hidden}
+main:before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,transparent,#a9d7ff,#fff,#ff9cc4,transparent);opacity:.9}
+h1{margin:0 0 8px;font-size:clamp(28px,7vw,38px);letter-spacing:.04em;background:linear-gradient(90deg,#fff,#b9dcff 45%,#ffb9d2);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 32px #9acbff33}
+p{color:#c6d0e2}input{width:100%;padding:16px;border-radius:15px;border:1px solid #ffffff35;background:#07101c99;color:white;margin:10px 0;outline:none;box-shadow:inset 0 1px 8px #0005;transition:.2s}
+input:focus{border-color:#a9d8ff;box-shadow:0 0 0 3px #8bcaff24,0 0 24px #8bcaff24}
+button{padding:13px 20px;border:1px solid #ffffff55;border-radius:14px;background:linear-gradient(135deg,#8fcfff,#557ee8 55%,#a76ad8);color:#fff;font-weight:750;margin-top:8px;cursor:pointer;box-shadow:0 8px 24px #628fe955;transition:transform .2s,filter .2s}
+button:hover{transform:translateY(-2px);filter:brightness(1.12)}button:active{transform:scale(.98)}
+#out{white-space:pre-wrap;line-height:1.55;margin-top:20px}.small{font-size:13px;color:#aab8ce}
+.music{display:flex;gap:14px;align-items:flex-start;margin-top:16px;padding:14px;background:#07101c88;border:1px solid #ffffff24;border-radius:18px;backdrop-filter:blur(16px);box-shadow:inset 0 1px #ffffff12}
+.music img{width:104px;height:104px;object-fit:cover;border-radius:13px;box-shadow:0 8px 24px #0007}.music-info{min-width:0;flex:1}.music-info strong{display:block;margin-bottom:7px;overflow-wrap:anywhere}.music-info span{color:#bdcce0;font-size:13px}
+.music iframe{display:block;max-width:100%;margin-top:12px;border-radius:13px;background:#000}
+.player{margin-top:14px}.player audio{width:100%;margin-top:8px}.music button{margin-right:6px}.result{padding:10px 0;border-bottom:1px solid #ffffff20}
+a{color:#a9dcff;text-decoration:none}a:hover{text-decoration:underline}
+@media(max-width:480px){main{border-radius:22px}.music{gap:10px;padding:10px}.music img{width:76px;height:76px}.music-info{width:100%}.music iframe{height:190px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style></head>
-<body><main>
+<body><canvas id="snow" aria-hidden="true"></canvas><main>
 <h1>GIAHUY AI 🚀</h1><p>Nhập lệnh để bắt đầu.</p>
 <input id="cmd" placeholder=".giup hoặc .nhac ten bai hoặc .taivideo link">
 <button onclick="send()">Gửi lệnh</button>
 <div id="out">Sẵn sàng.</div>
 <script>
 const out=document.getElementById('out');
+// Snowfall effect: lightweight canvas animation, respects reduced-motion settings.
+(function(){
+ const canvas=document.getElementById('snow');
+ const ctx=canvas.getContext('2d');
+ if(!ctx || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+ let flakes=[],w=0,h=0,raf=0;
+ function resize(){w=canvas.width=window.innerWidth*devicePixelRatio;h=canvas.height=window.innerHeight*devicePixelRatio;canvas.style.width=window.innerWidth+'px';canvas.style.height=window.innerHeight+'px';ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);w=window.innerWidth;h=window.innerHeight;flakes=Array.from({length:Math.min(85,Math.floor(w/7))},()=>({x:Math.random()*w,y:Math.random()*h,r:1+Math.random()*2.4,s:.35+Math.random()*.9,d:Math.random()*1.2}));}
+ function draw(){ctx.clearRect(0,0,w,h);ctx.fillStyle='rgba(235,246,255,.78)';for(const f of flakes){ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fill();f.y+=f.s;f.x+=Math.sin(f.y*.012)*f.d*.25;if(f.y>h+5){f.y=-5;f.x=Math.random()*w;}if(f.x>w+5)f.x=-5;}raf=requestAnimationFrame(draw);}
+ resize();window.addEventListener('resize',resize,{passive:true});draw();
+ window.addEventListener('pagehide',()=>cancelAnimationFrame(raf),{once:true});
+})();
 async function send(){
  const input=document.getElementById('cmd');
  const message=input.value.trim();
