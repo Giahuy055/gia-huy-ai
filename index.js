@@ -104,7 +104,7 @@ app.post("/chat", async (req, res) => {
   const message = String(req.body?.message || "").trim();
   const lower = message.toLowerCase();
   if (lower === ".giup" || lower === ".help" || lower === ".giúp") {
-    return res.json({ reply: "📚 GIAHUY AI\n.giup — Xem danh sách lệnh\n.nhac [ten bai] — Tìm và nghe thử nhạc ngay trên web\n.taivideo [link] — Xem thông tin video TikTok/YouTube" });
+    return res.json({ reply: "📚 GIAHUY AI\n.giup — Xem danh sách lệnh\n.nhac [ten bai] — Tìm và nghe thử nhạc ngay trên web\n.tacgia [ten nghe si] — Xem danh sách bài hát của nghệ sĩ\n.taivideo [link] — Xem thông tin video TikTok/YouTube" });
   }
   if (lower.startsWith(".nhac ") || lower.startsWith(".nhạc ")) {
     const song = message.slice(message.indexOf(" ") + 1).trim();
@@ -113,6 +113,20 @@ app.post("/chat", async (req, res) => {
       const music = await searchMusic(song);
       if (!music.length) return res.json({ reply: "Không tìm thấy bản nghe thử cho bài này. Thử tên bài hoặc nghệ sĩ khác nhé." });
       return res.json({ reply: "🎵 Tìm thấy " + music.length + " kết quả. Chọn Nghe thử để phát ngay trên website!", music });
+    } catch (error) {
+      return res.status(502).json({ reply: "❌ " + error.message });
+    }
+  }
+  if (lower.startsWith(".tacgia ") || lower.startsWith(".tácgiả ")) {
+    let artist = message.slice(message.indexOf(" ") + 1).trim();
+    artist = artist.replace(/^[(\\[]/, "").replace(/[)\\]]$/, "").trim();
+    if (!artist) return res.json({ reply: "Hãy nhập tên nghệ sĩ, ví dụ: .tacgia (King Von)." });
+    try {
+      const music = await searchMusic(artist);
+      const exact = music.filter(track => track.artistName.toLowerCase().includes(artist.toLowerCase()));
+      const results = exact.length ? exact : music;
+      if (!results.length) return res.json({ reply: "Chưa tìm thấy bài hát của nghệ sĩ này. Thử tên khác nhé." });
+      return res.json({ reply: "🎤 Danh sách bài hát tìm được cho " + artist + " (" + results.length + " kết quả). Chọn Nghe thử để phát trên web!", music: results });
     } catch (error) {
       return res.status(502).json({ reply: "❌ " + error.message });
     }
