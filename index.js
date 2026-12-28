@@ -36,23 +36,19 @@ async function send(){
   const d=await r.json();
   out.replaceChildren();
   const p=document.createElement('div');p.textContent=d.reply||d.error||'Không có phản hồi';out.appendChild(p);
-  if(d.music && d.music.length){
-   d.music.forEach((track,index)=>{
+  if(d.videos && d.videos.length){
+   d.videos.forEach(video=>{
     const card=document.createElement('div');card.className='music';
-    const img=document.createElement('img');img.src=track.artworkUrl100||'';img.alt='Ảnh bìa';card.appendChild(img);
+    const img=document.createElement('img');img.src=video.thumbnail||'';img.alt='Ảnh video';card.appendChild(img);
     const info=document.createElement('div');info.className='music-info';
-    const name=document.createElement('strong');name.textContent=track.trackName;info.appendChild(name);
-    const artist=document.createElement('span');artist.textContent=track.artistName;info.appendChild(artist);
-    const album=document.createElement('div');album.className='small';album.textContent=track.collectionName||'';info.appendChild(album);
-    const play=document.createElement('button');play.textContent='▶ Nghe thử';play.onclick=()=>{const audio=document.getElementById('music-audio');audio.src=track.previewUrl;audio.play();document.getElementById('now-playing').textContent='Đang phát: '+track.trackName+' — '+track.artistName;};info.appendChild(play);
-    const link=document.createElement('a');link.href=track.trackViewUrl;link.target='_blank';link.rel='noopener';link.textContent='Xem bài hát';link.style.display='block';link.style.marginTop='8px';info.appendChild(link);
+    const name=document.createElement('strong');name.textContent=video.title;info.appendChild(name);
+    const artist=document.createElement('span');artist.textContent=video.channelTitle;info.appendChild(artist);
+    const frame=document.createElement('iframe');frame.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(video.videoId);frame.title=video.title;frame.width='100%';frame.height='190';frame.style.border='0';frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;frame.referrerPolicy='strict-origin-when-cross-origin';info.appendChild(frame);
+    const link=document.createElement('a');link.href='https://www.youtube.com/watch?v='+encodeURIComponent(video.videoId);link.target='_blank';link.rel='noopener';link.textContent='Mở trên YouTube';link.style.display='block';link.style.marginTop='8px';info.appendChild(link);
     card.appendChild(info);out.appendChild(card);
    });
-   const player=document.createElement('div');player.className='player';
-   const label=document.createElement('div');label.id='now-playing';label.className='small';label.textContent='Chọn một bài để nghe thử';player.appendChild(label);
-   const audio=document.createElement('audio');audio.id='music-audio';audio.controls=true;audio.preload='none';player.appendChild(audio);out.appendChild(player);
-   const note=document.createElement('p');note.className='small';note.textContent='Bản nghe thử ngắn do Apple cung cấp; muốn nghe đầy đủ, mở trang bài hát chính thức.';out.appendChild(note);
   }
+  if(d.searchUrl){const a=document.createElement('a');a.href=d.searchUrl;a.target='_blank';a.rel='noopener';a.textContent='🔎 Mở kết quả tìm kiếm YouTube';a.style.display='inline-block';a.style.marginTop='12px';out.appendChild(a);}
   if(d.title){const v=document.createElement('p');v.textContent='🎬 '+d.title+' — '+(d.author||'Không rõ tác giả');out.appendChild(v);}
   if(d.thumbnail){const img=document.createElement('img');img.src=d.thumbnail;img.alt='Ảnh xem trước video';img.style.maxWidth='100%';img.style.borderRadius='12px';out.appendChild(img);}
  }catch(e){out.textContent='Không kết nối được máy chủ.'}
@@ -64,19 +60,21 @@ document.getElementById('cmd').addEventListener('keydown',e=>{if(e.key==='Enter'
 app.get("/", (req, res) => res.type("html").send(page));
 app.get("/health", (req, res) => res.json({ status: "ok", app: "GIAHUY AI" }));
 
-async function searchMusic(query) {
-  const endpoint = "https://itunes.apple.com/search?term=" + encodeURIComponent(query) + "&entity=song&limit=8";
-  const response = await fetch(endpoint, { signal: AbortSignal.timeout(12000) });
-  if (!response.ok) throw new Error("Không tìm được dữ liệu nhạc lúc này.");
+async function searchYouTube(query) {
+  const key = process.env.YOUTUBE_API_KEY;
+  if (!key) {
+    return { needsKey: true, searchUrl: "https://www.youtube.com/results?search_query=" + encodeURIComponent(query) };
+  }
+  const endpoint = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&q=" + encodeURIComponent(query) + "&key=" + encodeURIComponent(key);
+  const response = await fetch(endpoint, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error("YouTube API không phản hồi. Kiểm tra API key hoặc hạn mức.");
   const data = await response.json();
-  return (data.results || []).filter(x => x.previewUrl).map(x => ({
-    trackName: x.trackName,
-    artistName: x.artistName,
-    collectionName: x.collectionName,
-    artworkUrl100: x.artworkUrl100,
-    previewUrl: x.previewUrl,
-    trackViewUrl: x.trackViewUrl
-  }));
+  return { videos: (data.items || []).filter(x => x.id && x.id.videoId).map(x => ({
+    videoId: x.id.videoId,
+    title: x.snippet.title,
+    channelTitle: x.snippet.channelTitle,
+    thumbnail: x.snippet.thumbnails?.medium?.url || x.snippet.thumbnails?.default?.url || ""
+  })) };
 }
 
 async function previewVideo(rawUrl) {
@@ -110,23 +108,23 @@ app.post("/chat", async (req, res) => {
     const song = message.slice(message.indexOf(" ") + 1).trim();
     if (!song) return res.json({ reply: "Hãy nhập tên bài hát sau .nhac nhé." });
     try {
-      const music = await searchMusic(song);
-      if (!music.length) return res.json({ reply: "Không tìm thấy bản nghe thử cho bài này. Thử tên bài hoặc nghệ sĩ khác nhé." });
-      return res.json({ reply: "🎵 Tìm thấy " + music.length + " kết quả. Chọn Nghe thử để phát ngay trên website!", music });
+      const result = await searchYouTube(song);
+      if (result.needsKey) return res.json({ reply: "🔎 Chưa cấu hình YouTube API key trên Render. Bạn có thể tìm ngay trên YouTube bằng liên kết bên dưới; sau khi thêm key, GIAHUY AI sẽ hiện video và trình phát ngay trên web.", searchUrl: result.searchUrl });
+      if (!result.videos.length) return res.json({ reply: "Không tìm thấy video phù hợp. Thử tên bài hoặc nghệ sĩ khác nhé." });
+      return res.json({ reply: "🎵 Tìm thấy " + result.videos.length + " video. Bấm phát ngay trong khung YouTube bên dưới nhé!", videos: result.videos });
     } catch (error) {
       return res.status(502).json({ reply: "❌ " + error.message });
     }
   }
   if (lower.startsWith(".tacgia ") || lower.startsWith(".tácgiả ")) {
     let artist = message.slice(message.indexOf(" ") + 1).trim();
-    artist = artist.replace(/^[(\\[]/, "").replace(/[)\\]]$/, "").trim();
+    artist = artist.replace(/^[ (\\[]/, "").replace(/[)\\]]$/, "").trim();
     if (!artist) return res.json({ reply: "Hãy nhập tên nghệ sĩ, ví dụ: .tacgia (King Von)." });
     try {
-      const music = await searchMusic(artist);
-      const exact = music.filter(track => track.artistName.toLowerCase().includes(artist.toLowerCase()));
-      const results = exact.length ? exact : music;
-      if (!results.length) return res.json({ reply: "Chưa tìm thấy bài hát của nghệ sĩ này. Thử tên khác nhé." });
-      return res.json({ reply: "🎤 Danh sách bài hát tìm được cho " + artist + " (" + results.length + " kết quả). Chọn Nghe thử để phát trên web!", music: results });
+      const result = await searchYouTube(artist + " official music");
+      if (result.needsKey) return res.json({ reply: "🔎 Chưa cấu hình YouTube API key trên Render. Tìm danh sách nhạc của " + artist + " trực tiếp trên YouTube tại liên kết bên dưới.", searchUrl: "https://www.youtube.com/results?search_query=" + encodeURIComponent(artist + " official music") });
+      if (!result.videos.length) return res.json({ reply: "Chưa tìm thấy video nhạc của nghệ sĩ này." });
+      return res.json({ reply: "🎤 Video nhạc tìm được cho " + artist + ":", videos: result.videos });
     } catch (error) {
       return res.status(502).json({ reply: "❌ " + error.message });
     }
